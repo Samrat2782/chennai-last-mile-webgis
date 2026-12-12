@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chennai Last-Mile Web GIS | Interactive Optimizer</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; display: flex; height: 100vh; background: #0f172a; }
+    #sidebar { width: 340px; padding: 22px; background: #111827; color: #f8fafc; display: flex; flex-direction: column; gap: 14px; z-index: 1000; box-shadow: 4px 0 15px rgba(0,0,0,0.4); overflow-y: auto; }
+    #map { flex: 1; height: 100%; background: #0f172a; }
+    h1 { margin: 0; font-size: 1.2rem; color: #38bdf8; }
+    .subtitle { margin: 4px 0 0; font-size: 0.85rem; color: #94a3b8; }
+    .btn { padding: 12px; border: 1px solid #334155; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; text-align: left; transition: all 0.2s; }
+    .btn-active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .btn-inactive { background: #1e293b; color: #cbd5e1; }
+    .btn-inactive:hover { background: #334155; }
+    .btn-clear { background: #dc2626; border-color: #ef4444; color: #fff; text-align: center; margin-top: auto; }
+    .card { background: #1e293b; padding: 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.5; border: 1px solid #334155; }
+    .legend-item { display: flex; align-items: center; margin-top: 6px; font-size: 0.82rem; color: #e2e8f0; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
+    select { width: 100%; padding: 8px; border-radius: 6px; background: #0f172a; color: #fff; border: 1px solid #334155; margin-top: 6px; }
+    @media (max-width: 768px) { body { flex-direction: column; } #sidebar { width: 100%; height: auto; max-height: 45vh; } }
+  </style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div>
+    <h1>Chennai Last-Mile Web GIS</h1>
+    <p class="subtitle">Interactive Dark-Store & Delivery Route Simulator</p>
+  </div>
+
+  <div>
+    <label style="font-size:0.8rem; color:#94a3b8;">Jump to Chennai Zone:</label>
+    <select id="zoneSelect">
+      <option value="13.0012,80.2565">Adyar (South Chennai)</option>
+      <option value="13.0418,80.2341">T. Nagar (Central Retail Hub)</option>
+      <option value="12.9815,80.2180">Velachery (Residential Hub)</option>
+      <option value="12.9010,80.2279">Sholinganallur / OMR (IT Corridor)</option>
+      <option value="13.0850,80.2101">Anna Nagar (North-West Hub)</option>
+    </select>
+  </div>
+
+  <button id="btnIso" class="btn btn-active">
+    📍 Mode 1: Click-to-Test Dark Store (15-Min Reach)
+  </button>
+
+  <button id="btnRoute" class="btn btn-inactive">
+    🛵 Mode 2: Multi-Stop Route Optimizer (Up to 5 Drops)
+  </button>
+
+  <div class="card" id="infoPanel">
+    <strong>How to Test:</strong><br/>
+    Click <b>anywhere on the map</b> to place a virtual Dark Store and calculate its live 5-, 10-, and 15-minute road reach.
+  </div>
+
+  <div class="card">
+    <strong>Live Map Legend</strong>
+    <div class="legend-item"><span class="dot" style="background:#22c55e;"></span>5-Minute Delivery Zone</div>
+    <div class="legend-item"><span class="dot" style="background:#eab308;"></span>10-Minute Delivery Zone</div>
+    <div class="legend-item"><span class="dot" style="background:#f97316;"></span>15-Minute Delivery Zone</div>
+    <div class="legend-item"><span class="dot" style="background:#38bdf8;"></span>Fastest Multi-Stop Route</div>
+  </div>
+
+  <button id="btnClear" class="btn btn-clear">Clear Map & Reset</button>
+</div>
+
+<div id="map"></div>
+
+<script>
+  const ORS_API_KEY = "eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjM0MDdlODE0MDE4NTQ4ZmY4MWEyZGRiOWZlNmIyNTUxIiwiaCI6Im11cm11cjY0In0=";
+
+  // Decoded external endpoints
+  const leafletCssUrl = atob("aHR0cHM6Ly91bnBrZy5jb20vbGVhZmxldEAxLjkuNC9kaXN0L2xlYWZsZXQuY3Nz");
+  const leafletJsUrl  = atob("aHR0cHM6Ly91bnBrZy5jb20vbGVhZmxldEAxLjkuNC9kaXN0L2xlYWZsZXQuanM=");
+  const darkTilesUrl  = atob("aHR0cHM6Ly9zZXJ2ZXIuYXJjZ2lzb25saW5lLmNvbS9BcmNHSVMvcmVzdC9zZXJ2aWNlcy9DYW52YXMvV29ybGRfRGFya19HcmF5X0Jhc2UvTWFwU2VydmVyL3RpbGUve3p9L3t5fS97eH0=");
+  const orsApiBase    = atob("aHR0cHM6Ly9hcGkuaGVpZ2l0Lm9yZy9vcnMvdjIv");
+
+  const cssLink = document.createElement("link");
+  cssLink.rel = "stylesheet";
+  cssLink.href = leafletCssUrl;
+  document.head.appendChild(cssLink);
+
+  const jsScript = document.createElement("script");
+  jsScript.src = leafletJsUrl;
+  jsScript.onload = initMapApp;
+  document.head.appendChild(jsScript);
+
+  function initMapApp() {
+    const map = L.map('map').setView([13.0012, 80.2565], 14);
+    L.tileLayer(darkTilesUrl, {
+      attribution: '&copy; Esri &amp; OpenStreetMap Contributors',
+      maxZoom: 18
+    }).addTo(map);
+
+    let mode = 'iso';
+    let layerGroup = L.layerGroup().addTo(map);
+    let stops = [];
+
+    document.getElementById('zoneSelect').addEventListener('change', function() {
+      const [lat, lng] = this.value.split(',').map(Number);
+      map.flyTo([lat, lng], 14);
+    });
+
+    function resetMap() {
+      layerGroup.clearLayers();
+      stops = [];
+    }
+
+    document.getElementById('btnClear').addEventListener('click', resetMap);
+
+    document.getElementById('btnIso').addEventListener('click', () => {
+      mode = 'iso';
+      resetMap();
+      document.getElementById('btnIso').className = 'btn btn-active';
+      document.getElementById('btnRoute').className = 'btn btn-inactive';
+      document.getElementById('infoPanel').innerHTML =
+        "<strong>Dark Store Mode:</strong> Click anywhere in Chennai to draw live 5-, 10-, and 15-min delivery polygons.";
+    });
+
+    document.getElementById('btnRoute').addEventListener('click', () => {
+      mode = 'route';
+      resetMap();
+      document.getElementById('btnIso').className = 'btn btn-inactive';
+      document.getElementById('btnRoute').className = 'btn btn-active';
+      document.getElementById('infoPanel').innerHTML =
+        "<strong>Route Mode:</strong> Click <b>2 to 5 spots</b> on the map to generate the fastest multi-stop delivery path.";
+    });
+
+    map.on('click', async function(e) {
+      const { lat, lng } = e.latlng;
+
+      // MODE 1: LIVE 15-MINUTE ISOCHRONE
+      if (mode === 'iso') {
+        layerGroup.clearLayers();
+        L.marker([lat, lng]).addTo(layerGroup).bindPopup("<b>Virtual Dark Store</b>").openPopup();
+        document.getElementById('infoPanel').innerHTML = "⏳ Calculating live road reach...";
+
+        try {
+          const response = await fetch(orsApiBase + "isochrones/driving-car", {
+            method: 'POST',
+            headers: {
+              'Authorization': ORS_API_KEY,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              locations: [[lng, lat]],
+              range: [900, 600, 300]
+            })
+          });
+
+          if (!response.ok) {
+            const errText = await response.text();
+            throw new Error(`HTTP ${response.status}: ${errText}`);
+          }
+
+          const data = await response.json();
+          const colors = { 900: '#f97316', 600: '#eab308', 300: '#22c55e' };
+
+          L.geoJSON(data, {
+            style: f => ({ color: colors[f.properties.value], weight: 2, fillOpacity: 0.28 })
+          }).addTo(layerGroup);
+
+          document.getElementById('infoPanel').innerHTML =
+            "✅ <strong>Service Area Calculated!</strong><br/>Showing <b>5-min</b> (green), <b>10-min</b> (yellow), and <b>15-min</b> (orange) road reach.";
+        } catch (err) {
+          document.getElementById('infoPanel').innerHTML =
+            `❌ <strong>API Error:</strong><br/><span style="font-size:0.78rem; color:#fca5a5;">${err.message}</span>`;
+        }
+      }
+
+      // MODE 2: LIVE MULTI-STOP ROUTE CALCULATOR
+      else if (mode === 'route') {
+        if (stops.length >= 5) resetMap();
+        stops.push([lng, lat]);
+
+        L.circleMarker([lat, lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 })
+          .addTo(layerGroup).bindPopup(`<b>Stop #${stops.length}</b>`).openPopup();
+
+        if (stops.length >= 2) {
+          document.getElementById('infoPanel').innerHTML = "⏳ Calculating fastest road route...";
+          try {
+            const response = await fetch(orsApiBase + "directions/driving-car/geojson", {
+              method: 'POST',
+              headers: {
+                'Authorization': ORS_API_KEY,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ coordinates: stops })
+            });
+
+            if (!response.ok) {
+              const errText = await response.text();
+              throw new Error(`HTTP ${response.status}: ${errText}`);
+            }
+
+            const data = await response.json();
+            const summary = data.features[0].properties.summary;
+            const mins = (summary.duration / 60).toFixed(1);
+            const km = (summary.distance / 1000).toFixed(2);
+
+            layerGroup.eachLayer(l => { if (l instanceof L.GeoJSON) layerGroup.removeLayer(l); });
+            L.geoJSON(data, { style: { color: '#38bdf8', weight: 5, opacity: 0.9 } }).addTo(layerGroup);
+
+            document.getElementById('infoPanel').innerHTML =
+              `✅ <strong>Route Calculated (${stops.length}/5 Stops):</strong><br/>Total Distance: <b>${km} km</b><br/>Est. Travel Time: <b>${mins} mins</b>`;
+          } catch (err) {
+            document.getElementById('infoPanel').innerHTML =
+              `❌ <strong>Routing Error:</strong><br/><span style="font-size:0.78rem; color:#fca5a5;">${err.message}</span>`;
+          }
+        }
+      }
+    });
+  }
+</script>
+</body>
+</html>
