@@ -7,7 +7,7 @@
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; display: flex; height: 100vh; background: #0f172a; }
-    #sidebar { width: 350px; padding: 20px; background: #111827; color: #f8fafc; display: flex; flex-direction: column; gap: 12px; z-index: 1000; box-shadow: 4px 0 15px rgba(0,0,0,0.4); overflow-y: auto; }
+    #sidebar { width: 360px; padding: 20px; background: #111827; color: #f8fafc; display: flex; flex-direction: column; gap: 12px; z-index: 1000; box-shadow: 4px 0 15px rgba(0,0,0,0.4); overflow-y: auto; }
     #map { flex: 1; height: 100%; background: #0f172a; }
     h1 { margin: 0; font-size: 1.15rem; color: #38bdf8; }
     .subtitle { margin: 4px 0 0; font-size: 0.82rem; color: #94a3b8; }
@@ -20,8 +20,9 @@
     .legend-item { display: flex; align-items: center; margin-top: 5px; font-size: 0.8rem; color: #e2e8f0; }
     .dot { width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
     select { width: 100%; padding: 8px; border-radius: 6px; background: #0f172a; color: #fff; border: 1px solid #334155; margin-top: 5px; }
-    .stop-label { background: #0284c7; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
-    .hub-label { background: #ef4444; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+    .pin-hub { background: #ef4444; color: #fff; border: 2.5px solid #fff; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; box-shadow: 0 3px 8px rgba(0,0,0,0.65); }
+    .pin-stop { background: #0284c7; color: #fff; border: 2.5px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; box-shadow: 0 3px 8px rgba(0,0,0,0.65); }
+    .route-arrow { color: #38bdf8; font-size: 14px; font-weight: bold; text-shadow: 0 0 4px #0f172a, 0 0 4px #0f172a; pointer-events: none; }
     @media (max-width: 768px) { body { flex-direction: column; } #sidebar { width: 100%; height: auto; max-height: 46vh; } }
   </style>
 </head>
@@ -49,12 +50,12 @@
   </button>
 
   <button id="btnRoute" class="btn btn-inactive">
-    🛵 Mode 2: Smart TSP Route Optimizer (Auto-Reorders Stops)
+    🛵 Mode 2: Smart TSP Route Optimizer (Numbered Order)
   </button>
 
   <div class="card" id="infoPanel">
     <strong>Dark Store Mode:</strong><br/>
-    Click on any main road junction in Chennai to calculate live <b>5-, 10-, and 15-minute</b> road reach zones.
+    Click on any road junction in Chennai to draw live <b>5-, 10-, and 15-minute</b> road reach zones.
   </div>
 
   <div class="card">
@@ -62,8 +63,8 @@
     <div class="legend-item"><span class="dot" style="background:#22c55e;"></span>5-Minute Delivery Zone</div>
     <div class="legend-item"><span class="dot" style="background:#eab308;"></span>10-Minute Delivery Zone</div>
     <div class="legend-item"><span class="dot" style="background:#f97316;"></span>15-Minute Delivery Zone</div>
-    <div class="legend-item"><span class="dot" style="background:#ef4444;"></span>Start Hub (Point H)</div>
-    <div class="legend-item"><span class="dot" style="background:#38bdf8;"></span>TSP-Optimized Delivery Path</div>
+    <div class="legend-item"><span class="dot" style="background:#ef4444;"></span><b>H</b> = Start Hub (1st Click)</div>
+    <div class="legend-item"><span class="dot" style="background:#0284c7;"></span><b>1 → 4</b> = Optimized Visit Order</div>
   </div>
 
   <button id="btnClear" class="btn btn-clear">Clear Map & Reset</button>
@@ -139,7 +140,7 @@
       document.getElementById('btnIso').className = 'btn btn-active';
       document.getElementById('btnRoute').className = 'btn btn-inactive';
       document.getElementById('infoPanel').innerHTML =
-        "<strong>Dark Store Mode:</strong> Click on any road intersection in Chennai to draw live 5-, 10-, and 15-min delivery polygons.";
+        "<strong>Dark Store Mode:</strong> Click on any road junction in Chennai to draw live 5-, 10-, and 15-min delivery polygons.";
     });
 
     document.getElementById('btnRoute').addEventListener('click', () => {
@@ -148,12 +149,13 @@
       document.getElementById('btnIso').className = 'btn btn-inactive';
       document.getElementById('btnRoute').className = 'btn btn-active';
       document.getElementById('infoPanel').innerHTML =
-        "<strong>Smart TSP Route Mode:</strong><br/>1️⃣ Click <b>Hub Start (H)</b><br/>2️⃣ Click up to <b>4 customer spots</b> in any order—the solver automatically reorders them by proximity!";
+        "<strong>Smart TSP Route Mode:</strong><br/>1️⃣ Click <b>Hub (H)</b><br/>2️⃣ Click up to <b>4 customer spots</b> in any order—pins auto-number (<b>1→2→3→4</b>) by shortest road sequence!";
     });
 
     map.on('click', async function(e) {
       const { lat, lng } = e.latlng;
 
+      // MODE 1: 16-BEARING ROAD-SNAPPED ISOCHRONES
       if (mode === 'iso') {
         layerGroup.clearLayers();
         L.marker([lat, lng]).addTo(layerGroup).bindPopup("<b>Virtual Dark Store</b>").openPopup();
@@ -197,60 +199,89 @@
         }
       }
 
+      // MODE 2: TRUE TSP ROUTE OPTIMIZER WITH VISIBLE NUMBERED PINS & DIRECTION ARROWS
       else if (mode === 'route') {
         if (stops.length >= 5) resetMap();
         stops.push([lng, lat]);
 
         const isHub = stops.length === 1;
-        const iconHtml = isHub ? `<div class="hub-label">H</div>` : `<div class="stop-label">${stops.length - 1}</div>`;
+        const initBadge = isHub ? `<div class="pin-hub">H</div>` : `<div class="pin-stop">${stops.length - 1}</div>`;
         L.marker([lat, lng], {
-          icon: L.divIcon({ className: '', html: iconHtml, iconSize: [26, 26], iconAnchor: [13, 13] })
+          icon: L.divIcon({ className: '', html: initBadge, iconSize: [28, 28], iconAnchor: [14, 14] })
         }).addTo(layerGroup);
 
         if (stops.length >= 2) {
-          document.getElementById('infoPanel').innerHTML = "⏳ Solving Traveling Salesperson (TSP) optimal visit sequence...";
+          document.getElementById('infoPanel').innerHTML = "⏳ Reordering stops for shortest delivery sequence...";
           try {
             const coordStr = stops.map(s => `${s[0]},${s[1]}`).join(';');
+
+            // 1. Unoptimized click-order distance
             const rawQuery = `${coordStr}?overview=false`;
             const rawData = await fetchWithFallback(osrmRouteBase + rawQuery, osmRouteBase + rawQuery);
             const rawDist = rawData.routes && rawData.routes[0] ? rawData.routes[0].distance : 0;
 
+            // 2. TSP-optimized sequence starting at Hub (index 0)
             const tspQuery = `${coordStr}?source=first&roundtrip=false&overview=full&geometries=geojson`;
             const tspData = await fetchWithFallback(osrmTripBase + tspQuery, osmTripBase + tspQuery);
 
-            if (!tspData.trips || !tspData.trips[0]) throw new Error("No TSP route found.");
+            if (!tspData.trips || !tspData.trips[0]) throw new Error("No route found.");
 
             const trip = tspData.trips[0];
             const mins = (trip.duration / 60).toFixed(1);
             const km = (trip.distance / 1000).toFixed(2);
             const savedPct = rawDist > trip.distance ? Math.round(((rawDist - trip.distance) / rawDist) * 100) : 0;
 
+            // Clear old drawings and render route + directional arrows
             layerGroup.clearLayers();
-            L.geoJSON(trip.geometry, { style: { color: '#38bdf8', weight: 5, opacity: 0.95 } }).addTo(layerGroup);
+            L.geoJSON(trip.geometry, { style: { color: '#38bdf8', weight: 5, opacity: 0.9 } }).addTo(layerGroup);
 
-            const orderedWaypoints = tspData.waypoints
+            const routeCoords = trip.geometry.coordinates;
+            const step = Math.max(8, Math.floor(routeCoords.length / 10));
+            for (let i = step; i < routeCoords.length - 2; i += step) {
+              const p1 = routeCoords[i];
+              const p2 = routeCoords[i + 1];
+              const angle = Math.atan2(p2[0] - p1[0], p2[1] - p1[1]) * 180 / Math.PI;
+              L.marker([p1[1], p1[0]], {
+                interactive: false,
+                icon: L.divIcon({
+                  className: '',
+                  html: `<div class="route-arrow" style="transform:rotate(${angle}deg);">▲</div>`,
+                  iconSize: [16, 16],
+                  iconAnchor: [8, 8]
+                })
+              }).addTo(layerGroup);
+            }
+
+            // Sort waypoints by their NEW TSP visit_index and label them 1, 2, 3, 4 on the map!
+            const ordered = tspData.waypoints
               .map((wp, origIdx) => ({ origIdx, visitOrder: wp.waypoint_index, loc: stops[origIdx] }))
               .sort((a, b) => a.visitOrder - b.visitOrder);
 
-            orderedWaypoints.forEach((pt, idx) => {
-              const labelHtml = idx === 0
-                ? `<div class="hub-label">H</div>`
-                : `<div class="stop-label">${idx}</div>`;
+            ordered.forEach((pt, newOrder) => {
+              const badgeHtml = newOrder === 0
+                ? `<div class="pin-hub">H</div>`
+                : `<div class="pin-stop">${newOrder}</div>`;
+              const popupText = newOrder === 0
+                ? "<b>Hub (Start)</b>"
+                : `<b>Visit #${newOrder}</b> (You clicked this as Drop #${pt.origIdx})`;
+
               L.marker([pt.loc[1], pt.loc[0]], {
-                icon: L.divIcon({ className: '', html: labelHtml, iconSize: [26, 26], iconAnchor: [13, 13] })
-              }).addTo(layerGroup).bindPopup(idx === 0 ? "<b>Start Hub</b>" : `<b>Optimized Stop #${idx}</b> (Clicked #${pt.origIdx})`);
+                icon: L.divIcon({ className: '', html: badgeHtml, iconSize: [28, 28], iconAnchor: [14, 14] })
+              }).addTo(layerGroup).bindPopup(popupText);
             });
 
-            const sequenceText = orderedWaypoints.map((p, i) => i === 0 ? "Hub" : `Drop ${p.origIdx}`).join(" → ");
-            const savingsLine = savedPct > 0
-              ? `<br/>📉 <b>Distance Saved vs. Click Order:</b> <span style="color:#4ade80;">${savedPct}% shorter</span>`
-              : `<br/>✅ <b>Sequence Already Optimal!</b>`;
+            const clickedSeq = stops.map((_, i) => i === 0 ? "H" : `Drop ${i}`).join(" → ");
+            const optSeq = ordered.map(p => p.origIdx === 0 ? "H" : `Drop ${p.origIdx}`).join(" → ");
+            const savingsHtml = savedPct > 0
+              ? `<br/>📉 <b>Distance Saved:</b> <span style="color:#4ade80;">${savedPct}% shorter</span> than click order`
+              : `<br/>✅ <b>Already in optimal proximity order!</b>`;
 
             document.getElementById('infoPanel').innerHTML =
-              `✅ <strong>TSP Optimized (${stops.length}/5 Points):</strong><br/>` +
-              `<b>Smart Sequence:</b> ${sequenceText}<br/>` +
+              `✅ <strong>Route Reordered (${stops.length}/5 Points):</strong><br/>` +
+              `<span style="color:#94a3b8;">Click Order: ${clickedSeq}</span><br/>` +
+              `<b>New Map Order (H→1→2..):</b> <span style="color:#38bdf8;">${optSeq}</span><br/>` +
               `<b>Total Distance:</b> ${km} km | <b>Est. Time:</b> ${mins} mins` +
-              savingsLine;
+              savingsHtml;
           } catch (err) {
             document.getElementById('infoPanel').innerHTML =
               `❌ <strong>Routing Error:</strong><br/><span style="font-size:0.78rem; color:#fca5a5;">${err.message}</span>`;
