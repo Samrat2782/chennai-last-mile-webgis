@@ -150,7 +150,6 @@
     map.on('click', async function(e) {
       const { lat, lng } = e.latlng;
 
-      // MODE 1: 12-BEARING ROAD-SNAPPED ISOCHRONES (12 CALLS TOTAL)
       if (mode === 'iso') {
         layerGroup.clearLayers();
         L.marker([lat, lng]).addTo(layerGroup).bindPopup("<b>Virtual Dark Store</b>").openPopup();
@@ -193,7 +192,6 @@
         }
       }
 
-      // MODE 2: MULTI-STOP ROUTE OPTIMIZER
       else if (mode === 'route') {
         if (stops.length >= 5) resetMap();
         stops.push([lng, lat]);
