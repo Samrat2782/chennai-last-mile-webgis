@@ -7,20 +7,22 @@
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; display: flex; height: 100vh; background: #0f172a; }
-    #sidebar { width: 340px; padding: 22px; background: #111827; color: #f8fafc; display: flex; flex-direction: column; gap: 14px; z-index: 1000; box-shadow: 4px 0 15px rgba(0,0,0,0.4); overflow-y: auto; }
+    #sidebar { width: 350px; padding: 20px; background: #111827; color: #f8fafc; display: flex; flex-direction: column; gap: 12px; z-index: 1000; box-shadow: 4px 0 15px rgba(0,0,0,0.4); overflow-y: auto; }
     #map { flex: 1; height: 100%; background: #0f172a; }
-    h1 { margin: 0; font-size: 1.2rem; color: #38bdf8; }
-    .subtitle { margin: 4px 0 0; font-size: 0.85rem; color: #94a3b8; }
-    .btn { padding: 12px; border: 1px solid #334155; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; text-align: left; transition: all 0.2s; }
+    h1 { margin: 0; font-size: 1.15rem; color: #38bdf8; }
+    .subtitle { margin: 4px 0 0; font-size: 0.82rem; color: #94a3b8; }
+    .btn { padding: 11px 12px; border: 1px solid #334155; border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; text-align: left; transition: all 0.2s; }
     .btn-active { background: #0284c7; border-color: #38bdf8; color: #fff; }
     .btn-inactive { background: #1e293b; color: #cbd5e1; }
     .btn-inactive:hover { background: #334155; }
     .btn-clear { background: #dc2626; border-color: #ef4444; color: #fff; text-align: center; margin-top: auto; }
-    .card { background: #1e293b; padding: 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.5; border: 1px solid #334155; }
-    .legend-item { display: flex; align-items: center; margin-top: 6px; font-size: 0.82rem; color: #e2e8f0; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
-    select { width: 100%; padding: 8px; border-radius: 6px; background: #0f172a; color: #fff; border: 1px solid #334155; margin-top: 6px; }
-    @media (max-width: 768px) { body { flex-direction: column; } #sidebar { width: 100%; height: auto; max-height: 45vh; } }
+    .card { background: #1e293b; padding: 13px; border-radius: 8px; font-size: 0.83rem; line-height: 1.5; border: 1px solid #334155; }
+    .legend-item { display: flex; align-items: center; margin-top: 5px; font-size: 0.8rem; color: #e2e8f0; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
+    select { width: 100%; padding: 8px; border-radius: 6px; background: #0f172a; color: #fff; border: 1px solid #334155; margin-top: 5px; }
+    .stop-label { background: #0284c7; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+    .hub-label { background: #ef4444; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+    @media (max-width: 768px) { body { flex-direction: column; } #sidebar { width: 100%; height: auto; max-height: 46vh; } }
   </style>
 </head>
 <body>
@@ -28,11 +30,11 @@
 <div id="sidebar">
   <div>
     <h1>Chennai Last-Mile Web GIS</h1>
-    <p class="subtitle">Interactive Dark-Store & Delivery Route Simulator</p>
+    <p class="subtitle">Interactive Dark-Store & TSP Route Optimizer</p>
   </div>
 
   <div>
-    <label style="font-size:0.8rem; color:#94a3b8;">Jump to Chennai Zone:</label>
+    <label style="font-size:0.78rem; color:#94a3b8;">Jump to Chennai Zone:</label>
     <select id="zoneSelect">
       <option value="13.0012,80.2565">Adyar (South Chennai)</option>
       <option value="13.0418,80.2341">T. Nagar (Central Retail Hub)</option>
@@ -43,16 +45,16 @@
   </div>
 
   <button id="btnIso" class="btn btn-active">
-    📍 Mode 1: Click-to-Test Dark Store (15-Min Reach)
+    📍 Mode 1: Dark Store Service Area (15-Min Reach)
   </button>
 
   <button id="btnRoute" class="btn btn-inactive">
-    🛵 Mode 2: Multi-Stop Route Optimizer (Up to 5 Drops)
+    🛵 Mode 2: Smart TSP Route Optimizer (Auto-Reorders Stops)
   </button>
 
   <div class="card" id="infoPanel">
-    <strong>How to Test:</strong><br/>
-    Click <b>anywhere on the map</b> to place a virtual Dark Store and calculate its live 5-, 10-, and 15-minute road reach.
+    <strong>Dark Store Mode:</strong><br/>
+    Click on any main road junction in Chennai to calculate live <b>5-, 10-, and 15-minute</b> road reach zones.
   </div>
 
   <div class="card">
@@ -60,7 +62,8 @@
     <div class="legend-item"><span class="dot" style="background:#22c55e;"></span>5-Minute Delivery Zone</div>
     <div class="legend-item"><span class="dot" style="background:#eab308;"></span>10-Minute Delivery Zone</div>
     <div class="legend-item"><span class="dot" style="background:#f97316;"></span>15-Minute Delivery Zone</div>
-    <div class="legend-item"><span class="dot" style="background:#38bdf8;"></span>Fastest Multi-Stop Route</div>
+    <div class="legend-item"><span class="dot" style="background:#ef4444;"></span>Start Hub (Point H)</div>
+    <div class="legend-item"><span class="dot" style="background:#38bdf8;"></span>TSP-Optimized Delivery Path</div>
   </div>
 
   <button id="btnClear" class="btn btn-clear">Clear Map & Reset</button>
@@ -72,8 +75,10 @@
   const leafletCssUrl = atob("aHR0cHM6Ly91bnBrZy5jb20vbGVhZmxldEAxLjkuNC9kaXN0L2xlYWZsZXQuY3Nz");
   const leafletJsUrl  = atob("aHR0cHM6Ly91bnBrZy5jb20vbGVhZmxldEAxLjkuNC9kaXN0L2xlYWZsZXQuanM=");
   const darkTilesUrl  = atob("aHR0cHM6Ly9zZXJ2ZXIuYXJjZ2lzb25saW5lLmNvbS9BcmNHSVMvcmVzdC9zZXJ2aWNlcy9DYW52YXMvV29ybGRfRGFya19HcmF5X0Jhc2UvTWFwU2VydmVyL3RpbGUve3p9L3t5fS97eH0=");
-  const osrmPrimary   = atob("aHR0cHM6Ly9yb3V0ZXIucHJvamVjdC1vc3JtLm9yZy9yb3V0ZS92MS9kcml2aW5nLw==");
-  const osrmMirror    = atob("aHR0cHM6Ly9yb3V0aW5nLm9wZW5zdHJlZXRtYXAuZGUvcm91dGVkLWNhci9yb3V0ZS92MS9kcml2aW5nLw==");
+  const osrmRouteBase = atob("aHR0cHM6Ly9yb3V0ZXIucHJvamVjdC1vc3JtLm9yZy9yb3V0ZS92MS9kcml2aW5nLw==");
+  const osrmTripBase  = atob("aHR0cHM6Ly9yb3V0ZXIucHJvamVjdC1vc3JtLm9yZy90cmlwL3YxL2RyaXZpbmcv");
+  const osmRouteBase  = atob("aHR0cHM6Ly9yb3V0aW5nLm9wZW5zdHJlZXRtYXAuZGUvcm91dGVkLWNhci9yb3V0ZS92MS9kcml2aW5nLw==");
+  const osmTripBase   = atob("aHR0cHM6Ly9yb3V0aW5nLm9wZW5zdHJlZXRtYXAuZGUvcm91dGVkLWNhci90cmlwL3YxL2RyaXZpbmcv");
 
   const cssLink = document.createElement("link");
   cssLink.rel = "stylesheet";
@@ -85,13 +90,12 @@
   jsScript.onload = initMapApp;
   document.head.appendChild(jsScript);
 
-  async function fetchOsrmRoute(coordPath) {
-    const query = "?overview=full&geometries=geojson";
+  async function fetchWithFallback(primaryUrl, fallbackUrl) {
     try {
-      const r1 = await fetch(osrmPrimary + coordPath + query);
+      const r1 = await fetch(primaryUrl);
       if (r1.ok) return await r1.json();
     } catch (e) {}
-    const r2 = await fetch(osrmMirror + coordPath + query);
+    const r2 = await fetch(fallbackUrl);
     if (!r2.ok) throw new Error(`Routing server HTTP ${r2.status}`);
     return await r2.json();
   }
@@ -135,7 +139,7 @@
       document.getElementById('btnIso').className = 'btn btn-active';
       document.getElementById('btnRoute').className = 'btn btn-inactive';
       document.getElementById('infoPanel').innerHTML =
-        "<strong>Dark Store Mode:</strong> Click anywhere in Chennai to draw live 5-, 10-, and 15-min delivery polygons.";
+        "<strong>Dark Store Mode:</strong> Click on any road intersection in Chennai to draw live 5-, 10-, and 15-min delivery polygons.";
     });
 
     document.getElementById('btnRoute').addEventListener('click', () => {
@@ -144,7 +148,7 @@
       document.getElementById('btnIso').className = 'btn btn-inactive';
       document.getElementById('btnRoute').className = 'btn btn-active';
       document.getElementById('infoPanel').innerHTML =
-        "<strong>Route Mode:</strong> Click <b>2 to 5 spots</b> on the map to generate the fastest multi-stop delivery path.";
+        "<strong>Smart TSP Route Mode:</strong><br/>1️⃣ Click <b>Hub Start (H)</b><br/>2️⃣ Click up to <b>4 customer spots</b> in any order—the solver automatically reorders them by proximity!";
     });
 
     map.on('click', async function(e) {
@@ -153,15 +157,16 @@
       if (mode === 'iso') {
         layerGroup.clearLayers();
         L.marker([lat, lng]).addTo(layerGroup).bindPopup("<b>Virtual Dark Store</b>").openPopup();
-        document.getElementById('infoPanel').innerHTML = "⏳ Computing road-network reach...";
+        document.getElementById('infoPanel').innerHTML = "⏳ Computing road-network reach across Chennai streets...";
 
         try {
-          const bearings = Array.from({ length: 12 }, (_, i) => i * 30);
+          const bearings = Array.from({ length: 16 }, (_, i) => i * 22.5);
           const pts900 = [], pts600 = [], pts300 = [];
 
           for (const b of bearings) {
             const [tLat, tLng] = destinationPoint(lat, lng, 5000, b);
-            const data = await fetchOsrmRoute(`${lng},${lat};${tLng},${tLat}`);
+            const path = `${lng},${lat};${tLng},${tLat}?overview=full&geometries=geojson`;
+            const data = await fetchWithFallback(osrmRouteBase + path, osmRouteBase + path);
             if (!data.routes || !data.routes[0]) continue;
 
             const coords = data.routes[0].geometry.coordinates;
@@ -196,26 +201,56 @@
         if (stops.length >= 5) resetMap();
         stops.push([lng, lat]);
 
-        L.circleMarker([lat, lng], { radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1 })
-          .addTo(layerGroup).bindPopup(`<b>Stop #${stops.length}</b>`).openPopup();
+        const isHub = stops.length === 1;
+        const iconHtml = isHub ? `<div class="hub-label">H</div>` : `<div class="stop-label">${stops.length - 1}</div>`;
+        L.marker([lat, lng], {
+          icon: L.divIcon({ className: '', html: iconHtml, iconSize: [26, 26], iconAnchor: [13, 13] })
+        }).addTo(layerGroup);
 
         if (stops.length >= 2) {
-          document.getElementById('infoPanel').innerHTML = "⏳ Calculating fastest road route...";
+          document.getElementById('infoPanel').innerHTML = "⏳ Solving Traveling Salesperson (TSP) optimal visit sequence...";
           try {
             const coordStr = stops.map(s => `${s[0]},${s[1]}`).join(';');
-            const data = await fetchOsrmRoute(coordStr);
+            const rawQuery = `${coordStr}?overview=false`;
+            const rawData = await fetchWithFallback(osrmRouteBase + rawQuery, osmRouteBase + rawQuery);
+            const rawDist = rawData.routes && rawData.routes[0] ? rawData.routes[0].distance : 0;
 
-            if (!data.routes || !data.routes[0]) throw new Error("No road route found.");
+            const tspQuery = `${coordStr}?source=first&roundtrip=false&overview=full&geometries=geojson`;
+            const tspData = await fetchWithFallback(osrmTripBase + tspQuery, osmTripBase + tspQuery);
 
-            const route = data.routes[0];
-            const mins = (route.duration / 60).toFixed(1);
-            const km = (route.distance / 1000).toFixed(2);
+            if (!tspData.trips || !tspData.trips[0]) throw new Error("No TSP route found.");
 
-            layerGroup.eachLayer(l => { if (l instanceof L.GeoJSON) layerGroup.removeLayer(l); });
-            L.geoJSON(route.geometry, { style: { color: '#38bdf8', weight: 5, opacity: 0.95 } }).addTo(layerGroup);
+            const trip = tspData.trips[0];
+            const mins = (trip.duration / 60).toFixed(1);
+            const km = (trip.distance / 1000).toFixed(2);
+            const savedPct = rawDist > trip.distance ? Math.round(((rawDist - trip.distance) / rawDist) * 100) : 0;
+
+            layerGroup.clearLayers();
+            L.geoJSON(trip.geometry, { style: { color: '#38bdf8', weight: 5, opacity: 0.95 } }).addTo(layerGroup);
+
+            const orderedWaypoints = tspData.waypoints
+              .map((wp, origIdx) => ({ origIdx, visitOrder: wp.waypoint_index, loc: stops[origIdx] }))
+              .sort((a, b) => a.visitOrder - b.visitOrder);
+
+            orderedWaypoints.forEach((pt, idx) => {
+              const labelHtml = idx === 0
+                ? `<div class="hub-label">H</div>`
+                : `<div class="stop-label">${idx}</div>`;
+              L.marker([pt.loc[1], pt.loc[0]], {
+                icon: L.divIcon({ className: '', html: labelHtml, iconSize: [26, 26], iconAnchor: [13, 13] })
+              }).addTo(layerGroup).bindPopup(idx === 0 ? "<b>Start Hub</b>" : `<b>Optimized Stop #${idx}</b> (Clicked #${pt.origIdx})`);
+            });
+
+            const sequenceText = orderedWaypoints.map((p, i) => i === 0 ? "Hub" : `Drop ${p.origIdx}`).join(" → ");
+            const savingsLine = savedPct > 0
+              ? `<br/>📉 <b>Distance Saved vs. Click Order:</b> <span style="color:#4ade80;">${savedPct}% shorter</span>`
+              : `<br/>✅ <b>Sequence Already Optimal!</b>`;
 
             document.getElementById('infoPanel').innerHTML =
-              `✅ <strong>Route Calculated (${stops.length}/5 Stops):</strong><br/>Total Distance: <b>${km} km</b><br/>Est. Travel Time: <b>${mins} mins</b>`;
+              `✅ <strong>TSP Optimized (${stops.length}/5 Points):</strong><br/>` +
+              `<b>Smart Sequence:</b> ${sequenceText}<br/>` +
+              `<b>Total Distance:</b> ${km} km | <b>Est. Time:</b> ${mins} mins` +
+              savingsLine;
           } catch (err) {
             document.getElementById('infoPanel').innerHTML =
               `❌ <strong>Routing Error:</strong><br/><span style="font-size:0.78rem; color:#fca5a5;">${err.message}</span>`;
