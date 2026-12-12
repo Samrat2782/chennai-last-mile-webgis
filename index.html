@@ -69,13 +69,10 @@
 <div id="map"></div>
 
 <script>
-  const ORS_API_KEY = "eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjM0MDdlODE0MDE4NTQ4ZmY4MWEyZGRiOWZlNmIyNTUxIiwiaCI6Im11cm11cjY0In0=";
-
-  // Decoded external endpoints
   const leafletCssUrl = atob("aHR0cHM6Ly91bnBrZy5jb20vbGVhZmxldEAxLjkuNC9kaXN0L2xlYWZsZXQuY3Nz");
   const leafletJsUrl  = atob("aHR0cHM6Ly91bnBrZy5jb20vbGVhZmxldEAxLjkuNC9kaXN0L2xlYWZsZXQuanM=");
   const darkTilesUrl  = atob("aHR0cHM6Ly9zZXJ2ZXIuYXJjZ2lzb25saW5lLmNvbS9BcmNHSVMvcmVzdC9zZXJ2aWNlcy9DYW52YXMvV29ybGRfRGFya19HcmF5X0Jhc2UvTWFwU2VydmVyL3RpbGUve3p9L3t5fS97eH0=");
-  const orsApiBase    = atob("aHR0cHM6Ly9hcGkub3BlbnJvdXRlc2VydmljZS5vcmcvdjIv");
+  const osrmBase      = atob("aHR0cHM6Ly9yb3V0ZXIucHJvamVjdC1vc3JtLm9yZy9yb3V0ZS92MS9kcml2aW5nLw==");
 
   const cssLink = document.createElement("link");
   cssLink.rel = "stylesheet";
@@ -86,6 +83,16 @@
   jsScript.src = leafletJsUrl;
   jsScript.onload = initMapApp;
   document.head.appendChild(jsScript);
+
+  function destinationPoint(lat, lng, distMeters, bearingDeg) {
+    const R = 6371000;
+    const brng = bearingDeg * Math.PI / 180;
+    const lat1 = lat * Math.PI / 180;
+    const lon1 = lng * Math.PI / 180;
+    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(distMeters / R) + Math.cos(lat1) * Math.sin(distMeters / R) * Math.cos(brng));
+    const lon2 = lon1 + Math.atan2(Math.sin(brng) * Math.sin(distMeters / R) * Math.cos(lat1), Math.cos(distMeters / R) - Math.sin(lat1) * Math.sin(lat2));
+    return [lat2 * 180 / Math.PI, lon2 * 180 / Math.PI];
+  }
 
   function initMapApp() {
     const map = L.map('map').setView([13.0012, 80.2565], 14);
@@ -131,46 +138,52 @@
     map.on('click', async function(e) {
       const { lat, lng } = e.latlng;
 
-      // MODE 1: LIVE 15-MINUTE ISOCHRONE
+      // MODE 1: ROAD-SNAPPED ISOCHRONES VIA OSRM
       if (mode === 'iso') {
         layerGroup.clearLayers();
         L.marker([lat, lng]).addTo(layerGroup).bindPopup("<b>Virtual Dark Store</b>").openPopup();
-        document.getElementById('infoPanel').innerHTML = "⏳ Calculating live road reach...";
+        document.getElementById('infoPanel').innerHTML = "⏳ Computing road-network reach across Chennai streets...";
 
         try {
-          const response = await fetch(orsApiBase + "isochrones/driving-car", {
-            method: 'POST',
-            headers: {
-              'Authorization': ORS_API_KEY,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              locations: [[lng, lat]],
-              range: [900, 600, 300]
-            })
-          });
+          const bearings = Array.from({ length: 16 }, (_, i) => i * 22.5);
+          const timeBands = [
+            { sec: 900, maxDist: 5200, color: '#f97316' },
+            { sec: 600, maxDist: 3400, color: '#eab308' },
+            { sec: 300, maxDist: 1700, color: '#22c55e' }
+          ];
 
-          if (!response.ok) {
-            const errText = await response.text();
-            throw new Error(`HTTP ${response.status}: ${errText}`);
+          for (const band of timeBands) {
+            const pts = await Promise.all(bearings.map(async (b) => {
+              const [tLat, tLng] = destinationPoint(lat, lng, band.maxDist, b);
+              const url = `${osrmBase}${lng},${lat};${tLng},${tLat}?overview=full&geometries=geojson`;
+              const res = await fetch(url);
+              const data = await res.json();
+              if (!data.routes || !data.routes[0]) return [lat, lng];
+
+              const coords = data.routes[0].geometry.coordinates;
+              const totalDur = data.routes[0].duration;
+              const ratio = Math.min(1, band.sec / (totalDur || 1));
+              const idx = Math.max(0, Math.floor((coords.length - 1) * ratio));
+              return [coords[idx][1], coords[idx][0]];
+            }));
+
+            L.polygon(pts, {
+              color: band.color,
+              weight: 2,
+              fillColor: band.color,
+              fillOpacity: 0.25
+            }).addTo(layerGroup);
           }
 
-          const data = await response.json();
-          const colors = { 900: '#f97316', 600: '#eab308', 300: '#22c55e' };
-
-          L.geoJSON(data, {
-            style: f => ({ color: colors[f.properties.value], weight: 2, fillOpacity: 0.28 })
-          }).addTo(layerGroup);
-
           document.getElementById('infoPanel').innerHTML =
-            "✅ <strong>Service Area Calculated!</strong><br/>Showing <b>5-min</b> (green), <b>10-min</b> (yellow), and <b>15-min</b> (orange) road reach.";
+            "✅ <strong>Service Area Calculated!</strong><br/>Showing road-snapped <b>5-min</b> (green), <b>10-min</b> (yellow), and <b>15-min</b> (orange) delivery zones.";
         } catch (err) {
           document.getElementById('infoPanel').innerHTML =
-            `❌ <strong>API Error:</strong><br/><span style="font-size:0.78rem; color:#fca5a5;">${err.message}</span>`;
+            `❌ <strong>Network Error:</strong><br/><span style="font-size:0.78rem; color:#fca5a5;">${err.message}</span>`;
         }
       }
 
-      // MODE 2: LIVE MULTI-STOP ROUTE CALCULATOR
+      // MODE 2: MULTI-STOP ROUTE OPTIMIZER VIA OSRM
       else if (mode === 'route') {
         if (stops.length >= 5) resetMap();
         stops.push([lng, lat]);
@@ -181,27 +194,19 @@
         if (stops.length >= 2) {
           document.getElementById('infoPanel').innerHTML = "⏳ Calculating fastest road route...";
           try {
-            const response = await fetch(orsApiBase + "directions/driving-car/geojson", {
-              method: 'POST',
-              headers: {
-                'Authorization': ORS_API_KEY,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ coordinates: stops })
-            });
-
-            if (!response.ok) {
-              const errText = await response.text();
-              throw new Error(`HTTP ${response.status}: ${errText}`);
-            }
-
+            const coordStr = stops.map(s => `${s[0]},${s[1]}`).join(';');
+            const url = `${osrmBase}${coordStr}?overview=full&geometries=geojson`;
+            const response = await fetch(url);
             const data = await response.json();
-            const summary = data.features[0].properties.summary;
-            const mins = (summary.duration / 60).toFixed(1);
-            const km = (summary.distance / 1000).toFixed(2);
+
+            if (!data.routes || !data.routes[0]) throw new Error("No road route found.");
+
+            const route = data.routes[0];
+            const mins = (route.duration / 60).toFixed(1);
+            const km = (route.distance / 1000).toFixed(2);
 
             layerGroup.eachLayer(l => { if (l instanceof L.GeoJSON) layerGroup.removeLayer(l); });
-            L.geoJSON(data, { style: { color: '#38bdf8', weight: 5, opacity: 0.9 } }).addTo(layerGroup);
+            L.geoJSON(route.geometry, { style: { color: '#38bdf8', weight: 5, opacity: 0.95 } }).addTo(layerGroup);
 
             document.getElementById('infoPanel').innerHTML =
               `✅ <strong>Route Calculated (${stops.length}/5 Stops):</strong><br/>Total Distance: <b>${km} km</b><br/>Est. Travel Time: <b>${mins} mins</b>`;
